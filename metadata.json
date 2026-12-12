@@ -1,0 +1,6 @@
+{
+  "name": "HostelMate AI",
+  "description": "Multi-hostel management platform for students, hostel managers, and platform administrators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

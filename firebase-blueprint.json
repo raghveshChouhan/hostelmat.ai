@@ -1,0 +1,481 @@
+{
+  "entities": {
+    "HostelDirectoryEntry": {
+      "title": "HostelDirectoryEntry",
+      "description": "Public directory record of an approved and active hostel/PG listing for student discovery, selection, and booking.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "propertyType": {
+          "type": "string",
+          "enum": ["Boys Hostel", "Girls Hostel", "Co-ed Hostel", "Boys PG", "Girls PG", "Co-ed PG"]
+        },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "locationLandmark": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "photos": { "type": "array" },
+        "wardenName": { "type": "string", "maxLength": 100 },
+        "contactNumber": { "type": "string", "maxLength": 24 },
+        "monthlyRent": { "type": "number" },
+        "roomTypes": { "type": "array" },
+        "availableBeds": { "type": "integer" },
+        "totalCapacity": { "type": "integer" },
+        "facilities": { "type": "array" },
+        "rules": { "type": "string", "maxLength": 1200 },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["approved"] },
+        "isActive": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name", "propertyType", "city", "address", "locationLandmark",
+        "description", "photos", "wardenName", "contactNumber", "monthlyRent",
+        "roomTypes", "availableBeds", "totalCapacity", "facilities", "rules",
+        "managerId", "status", "isActive", "updatedAt"
+      ]
+    },
+    "Hostel": {
+      "title": "Hostel",
+      "description": "Full hostel or PG property record owned by a manager (managerId) and moderated by platform administrators.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "propertyType": {
+          "type": "string",
+          "enum": ["Boys Hostel", "Girls Hostel", "Co-ed Hostel", "Boys PG", "Girls PG", "Co-ed PG"]
+        },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "locationLandmark": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "photos": { "type": "array" },
+        "wardenName": { "type": "string", "maxLength": 100 },
+        "wardenNote": { "type": "string", "maxLength": 300 },
+        "contactNumber": { "type": "string", "maxLength": 24 },
+        "monthlyRent": { "type": "number" },
+        "roomTypes": { "type": "array" },
+        "availableBeds": { "type": "integer" },
+        "totalCapacity": { "type": "integer" },
+        "facilities": { "type": "array" },
+        "rules": { "type": "string", "maxLength": 1200 },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "changes_requested", "suspended"]
+        },
+        "isActive": { "type": "boolean" },
+        "adminFeedback": { "type": "string", "maxLength": 500 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name", "propertyType", "city", "address", "locationLandmark",
+        "description", "photos", "wardenName", "wardenNote", "contactNumber",
+        "monthlyRent", "roomTypes", "availableBeds", "totalCapacity",
+        "facilities", "rules", "managerId", "status", "isActive",
+        "adminFeedback", "createdAt", "updatedAt"
+      ]
+    },
+    "PropertyRoom": {
+      "title": "PropertyRoom",
+      "description": "Room inventory and bed availability under a hostel/PG property.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "roomNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "roomType": { "type": "string", "enum": ["Single", "Double", "Triple", "Four-Sharing", "Dorm"] },
+        "totalBeds": { "type": "integer" },
+        "occupiedBeds": { "type": "integer" },
+        "availableBeds": { "type": "integer" },
+        "monthlyRent": { "type": "number" },
+        "isAvailable": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "propertyId", "managerId", "roomNumber", "roomType", "totalBeds",
+        "occupiedBeds", "availableBeds", "monthlyRent", "isAvailable",
+        "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "BookingRequest": {
+      "title": "BookingRequest",
+      "description": "Student bed booking request for an approved property, confirmed transactionally by the property manager.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "studentPhone": { "type": "string", "maxLength": 24 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "roomType": { "type": "string", "enum": ["Single", "Double", "Triple", "Four-Sharing", "Dorm"] },
+        "roomNumber": { "type": "string", "maxLength": 32 },
+        "moveInDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "rejected", "cancelled"] },
+        "managerResponse": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "propertyId", "propertyName", "managerId", "studentUid", "studentName",
+        "studentEmail", "studentPhone", "roomId", "roomType", "roomNumber",
+        "moveInDate", "notes", "status", "managerResponse", "createdAt", "updatedAt"
+      ]
+    },
+    "HostelNotice": {
+      "title": "HostelNotice",
+      "description": "Announcement, mess update, maintenance alert, event, or rule notice scoped to a single hostel.",
+      "type": "object",
+      "properties": {
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["General", "Pinned", "Mess", "Maintenance", "Events", "Rules"] },
+        "priority": { "type": "string", "enum": ["Normal", "Important", "Urgent"] },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1500 },
+        "attachmentUrl": { "type": "string", "maxLength": 180000 },
+        "pinned": { "type": "boolean" },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostelId", "title", "category", "priority", "body",
+        "attachmentUrl", "pinned", "authorUid", "authorName", "createdAt", "updatedAt"
+      ]
+    },
+    "HostelComplaint": {
+      "title": "HostelComplaint",
+      "description": "Operational hostel complaint ticket readable by its author, that hostel's manager, and platform administrators.",
+      "type": "object",
+      "properties": {
+        "trackingId": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorDisplayName": { "type": "string", "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Water and Plumbing",
+            "Electricity",
+            "Cleanliness and Hygiene",
+            "Food and Mess",
+            "Room and Furniture",
+            "Wi-Fi and Internet",
+            "Security and Safety",
+            "Management Issues",
+            "Other Complaints"
+          ]
+        },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "privacyMode": { "type": "string", "enum": ["standard", "confidential", "anonymous"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "evidenceUrls": { "type": "array" },
+        "status": {
+          "type": "string",
+          "enum": ["Submitted", "Under Review", "In Progress", "Escalated", "Resolved"]
+        },
+        "assignedToName": { "type": "string", "maxLength": 100 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "trackingId", "hostelId", "authorUid", "authorDisplayName", "category",
+        "priority", "privacyMode", "title", "description", "evidenceUrls",
+        "status", "assignedToName", "createdAt", "updatedAt"
+      ]
+    },
+    "TicketMessage": {
+      "title": "TicketMessage",
+      "description": "Two-way communication message on a complaint or safeguarding ticket.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["student", "manager", "admin", "safeguarding"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "senderRole", "body", "createdAt"]
+    },
+    "MaintenanceRequest": {
+      "title": "MaintenanceRequest",
+      "description": "Facility maintenance ticket scoped to a hostel.",
+      "type": "object",
+      "properties": {
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "area": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["Open", "Assigned", "In Progress", "Completed"] },
+        "assignedStaff": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "reportedByUid": { "type": "string", "maxLength": 128 },
+        "reportedByName": { "type": "string", "maxLength": 100 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostelId", "title", "area", "category", "priority", "status",
+        "assignedStaff", "description", "reportedByUid", "reportedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "HostelMessMenu": {
+      "title": "HostelMessMenu",
+      "description": "Daily and weekly mess menu and meal timings for a hostel.",
+      "type": "object",
+      "properties": {
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "breakfastTime": { "type": "string", "maxLength": 60 },
+        "lunchTime": { "type": "string", "maxLength": 60 },
+        "snacksTime": { "type": "string", "maxLength": 60 },
+        "dinnerTime": { "type": "string", "maxLength": 60 },
+        "specialNote": { "type": "string", "maxLength": 400 },
+        "days": { "type": "array" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "isSample": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostelId", "breakfastTime", "lunchTime", "snacksTime",
+        "dinnerTime", "specialNote", "days", "updatedByUid", "updatedAt"
+      ]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Hostel-specific community post, discussion, or event.",
+      "type": "object",
+      "properties": {
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["student", "manager", "admin"] },
+        "category": { "type": "string", "enum": ["Discussion", "Event", "Update", "Question"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1500 },
+        "pinned": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostelId", "authorUid", "authorName", "authorRole",
+        "category", "title", "body", "pinned", "createdAt", "updatedAt"
+      ]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Reply on a hostel community post.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["student", "manager", "admin"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "authorRole", "body", "createdAt"]
+    },
+    "HostelStaff": {
+      "title": "HostelStaff",
+      "description": "Staff roster and optional safeguarding authorization for a hostel.",
+      "type": "object",
+      "properties": {
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": {
+          "type": "string",
+          "enum": ["Warden", "Assistant Warden", "Caretaker", "Mess Supervisor", "Security Lead", "Safeguarding Officer"]
+        },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 160 },
+        "shift": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "isSafeguardingAuthorized": { "type": "boolean" },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostelId", "name", "role", "phone", "email", "shift",
+        "status", "isSafeguardingAuthorized", "linkedUid", "createdAt", "updatedAt"
+      ]
+    },
+    "SampleResident": {
+      "title": "SampleResident",
+      "description": "Clearly marked synthetic sample resident record for demo/testing without creating fake Auth identities.",
+      "type": "object",
+      "properties": {
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "room": { "type": "string", "maxLength": 32 },
+        "course": { "type": "string", "maxLength": 100 },
+        "year": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostelId", "name", "room", "course", "year", "status", "isSample", "createdAt"]
+    },
+    "HostelGroup": {
+      "title": "HostelGroup",
+      "description": "Communication channel within a single hostel.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "category": { "type": "string", "enum": ["Announcements", "Mess", "Sports", "Floor"] },
+        "description": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "description", "createdAt"]
+    },
+    "HostelContact": {
+      "title": "HostelContact",
+      "description": "Hostel-specific emergency or duty contact.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "role", "phone", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account and hostel membership record with strict role and approval status.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "room": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["student", "manager", "admin"] },
+        "hostelId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "phone", "room", "role", "hostelId", "status", "createdAt"]
+    },
+    "SafeReport": {
+      "title": "SafeReport",
+      "description": "Sensitive bullying, ragging, harassment, and SafeSpace reports readable ONLY by author, authorized safeguarding staff, and platform administrators.",
+      "type": "object",
+      "properties": {
+        "trackingId": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorDisplayName": { "type": "string", "maxLength": 100 },
+        "hostelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": {
+          "type": "string",
+          "enum": ["Bullying and Ragging", "Harassment and Discrimination", "Safety Threat", "Staff Misconduct", "Other"]
+        },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "privacyMode": { "type": "string", "enum": ["confidential", "anonymous"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "evidenceUrls": { "type": "array" },
+        "status": { "type": "string", "enum": ["Submitted", "Under Review", "In Progress", "Escalated", "Resolved"] },
+        "safeguardingNotes": { "type": "string", "maxLength": 500 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "trackingId", "authorUid", "authorDisplayName", "hostelId", "category",
+        "priority", "privacyMode", "title", "description", "evidenceUrls",
+        "status", "safeguardingNotes", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/hostelDirectory/{hostelId}": {
+      "schema": { "$ref": "#/entities/HostelDirectoryEntry" },
+      "description": "Student-facing directory containing only approved and active hostel/PG listings."
+    },
+    "/hostels/{hostelId}": {
+      "schema": { "$ref": "#/entities/Hostel" },
+      "description": "Hostel and PG property records owned by managers (managerId) and moderated by platform administrators."
+    },
+    "/hostels/{hostelId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/PropertyRoom" },
+      "description": "Rooms and bed availability under a hostel or PG property."
+    },
+    "/hostels/{hostelId}/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/HostelNotice" },
+      "description": "Categorized and prioritized notices scoped to a single hostel."
+    },
+    "/hostels/{hostelId}/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/HostelComplaint" },
+      "description": "Operational hostel complaints readable only by author, assigned manager, and administrators."
+    },
+    "/hostels/{hostelId}/complaints/{complaintId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TicketMessage" },
+      "description": "Secure communication messages between student author and authorized staff on a complaint."
+    },
+    "/hostels/{hostelId}/maintenance/{requestId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRequest" },
+      "description": "Hostel facility maintenance requests."
+    },
+    "/hostels/{hostelId}/messMenu/{menuId}": {
+      "schema": { "$ref": "#/entities/HostelMessMenu" },
+      "description": "Mess menu and meal timings for a hostel."
+    },
+    "/hostels/{hostelId}/communityPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Hostel-specific community discussions and events."
+    },
+    "/hostels/{hostelId}/communityPosts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Comments on hostel community posts."
+    },
+    "/hostels/{hostelId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/HostelStaff" },
+      "description": "Hostel staff roster and safeguarding officer permissions."
+    },
+    "/hostels/{hostelId}/sampleResidents/{residentId}": {
+      "schema": { "$ref": "#/entities/SampleResident" },
+      "description": "Synthetic demo resident roster records marked isSample=true."
+    },
+    "/hostels/{hostelId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/HostelGroup" },
+      "description": "Hostel group spaces."
+    },
+    "/hostels/{hostelId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/HostelContact" },
+      "description": "Hostel-specific contacts scoped to approved members of that hostel."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingRequest" },
+      "description": "Student bed booking requests managed by property owners with transactional bed allocation."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing PII, role, hostel assignment, and approval status."
+    },
+    "/safeReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafeReport" },
+      "description": "Sensitive bullying, harassment, and SafeSpace reports isolated from regular managers."
+    },
+    "/safeReports/{reportId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TicketMessage" },
+      "description": "Private safeguarding communication messages between reporter and authorized safeguarding personnel."
+    }
+  }
+}

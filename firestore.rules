@@ -1,0 +1,956 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function callerDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function callerExists() {
+      return isSignedIn() && exists(callerDocPath());
+    }
+
+    function callerUser() {
+      return get(callerDocPath()).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (callerExists() && callerUser().role == 'admin' && callerUser().status == 'approved')
+      );
+    }
+
+    function isApprovedManager() {
+      return isSignedIn() && callerExists() && callerUser().role == 'manager' && callerUser().status == 'approved';
+    }
+
+    function isPropertyOwner(hostelId) {
+      return isApprovedManager() &&
+        exists(/databases/$(database)/documents/hostels/$(hostelId)) &&
+        (
+          get(/databases/$(database)/documents/hostels/$(hostelId)).data.managerId == request.auth.uid ||
+          get(/databases/$(database)/documents/hostels/$(hostelId)).data.get('managerUid', '') == request.auth.uid ||
+          callerUser().hostelId == hostelId
+        );
+    }
+
+    function isManagerOfHostel(hostelId) {
+      return isPropertyOwner(hostelId);
+    }
+
+    function isApprovedStudentOfHostel(hostelId) {
+      return isSignedIn() && callerExists() && callerUser().role == 'student' && callerUser().status == 'approved' && callerUser().hostelId == hostelId;
+    }
+
+    function isApprovedMemberOfHostel(hostelId) {
+      return isSignedIn() && callerExists() && callerUser().status == 'approved' && (
+        (callerUser().role == 'student' && callerUser().hostelId == hostelId) ||
+        isPropertyOwner(hostelId)
+      );
+    }
+
+    function isAuthorizedSafeguarding(hostelId) {
+      return isSignedIn() && (
+        isAdmin() ||
+        (
+          isValidId(hostelId) &&
+          exists(/databases/$(database)/documents/hostels/$(hostelId)/staff/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/hostels/$(hostelId)/staff/$(request.auth.uid)).data.isSafeguardingAuthorized == true &&
+          get(/databases/$(database)/documents/hostels/$(hostelId)/staff/$(request.auth.uid)).data.status == 'active'
+        )
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidStringList(listVal, maxItems, maxItemLen) {
+      return listVal is list && listVal.size() <= maxItems && (
+        listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen)
+      );
+    }
+
+    function isValidPropertyType(pt) {
+      return pt in ['Boys Hostel', 'Girls Hostel', 'Co-ed Hostel', 'Boys PG', 'Girls PG', 'Co-ed PG'];
+    }
+
+    function isValidHostelDirectoryEntry(data) {
+      return data.keys().hasAll([
+               'name', 'propertyType', 'city', 'address', 'locationLandmark',
+               'description', 'photos', 'wardenName', 'contactNumber', 'monthlyRent',
+               'roomTypes', 'availableBeds', 'totalCapacity', 'facilities', 'rules',
+               'managerId', 'status', 'isActive', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'name', 'propertyType', 'city', 'address', 'locationLandmark',
+               'description', 'photos', 'wardenName', 'contactNumber', 'monthlyRent',
+               'roomTypes', 'availableBeds', 'totalCapacity', 'facilities', 'rules',
+               'managerId', 'status', 'isActive', 'isSample', 'updatedAt'
+             ]) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             isValidPropertyType(data.propertyType) &&
+             data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+             data.address is string && data.address.size() <= 300 &&
+             data.locationLandmark is string && data.locationLandmark.size() <= 160 &&
+             data.description is string && data.description.size() <= 1500 &&
+             isValidStringList(data.photos, 5, 180000) &&
+             data.wardenName is string && data.wardenName.size() <= 100 &&
+             data.contactNumber is string && data.contactNumber.size() <= 24 &&
+             data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 1000000 &&
+             isValidStringList(data.roomTypes, 10, 40) &&
+             data.totalCapacity is int && data.totalCapacity >= 0 && data.totalCapacity <= 10000 &&
+             data.availableBeds is int && data.availableBeds >= 0 && data.availableBeds <= data.totalCapacity &&
+             isValidStringList(data.facilities, 20, 60) &&
+             data.rules is string && data.rules.size() <= 1200 &&
+             data.managerId is string && data.managerId.size() <= 128 &&
+             data.status == 'approved' &&
+             data.isActive is bool &&
+             data.get('isSample', false) is bool &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidHostel(data) {
+      return data.keys().hasAll([
+               'name', 'propertyType', 'city', 'address', 'locationLandmark',
+               'description', 'photos', 'wardenName', 'wardenNote', 'contactNumber',
+               'monthlyRent', 'roomTypes', 'availableBeds', 'totalCapacity',
+               'facilities', 'rules', 'managerId', 'status', 'isActive',
+               'adminFeedback', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'name', 'propertyType', 'city', 'address', 'locationLandmark',
+               'description', 'photos', 'wardenName', 'wardenNote', 'contactNumber',
+               'monthlyRent', 'roomTypes', 'availableBeds', 'totalCapacity',
+               'facilities', 'rules', 'managerId', 'status', 'isActive',
+               'adminFeedback', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             isValidPropertyType(data.propertyType) &&
+             data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+             data.address is string && data.address.size() <= 300 &&
+             data.locationLandmark is string && data.locationLandmark.size() <= 160 &&
+             data.description is string && data.description.size() <= 1500 &&
+             isValidStringList(data.photos, 5, 180000) &&
+             data.wardenName is string && data.wardenName.size() <= 100 &&
+             data.wardenNote is string && data.wardenNote.size() <= 300 &&
+             data.contactNumber is string && data.contactNumber.size() <= 24 &&
+             data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 1000000 &&
+             isValidStringList(data.roomTypes, 10, 40) &&
+             data.totalCapacity is int && data.totalCapacity >= 0 && data.totalCapacity <= 10000 &&
+             data.availableBeds is int && data.availableBeds >= 0 && data.availableBeds <= data.totalCapacity &&
+             isValidStringList(data.facilities, 20, 60) &&
+             data.rules is string && data.rules.size() <= 1200 &&
+             data.managerId is string && data.managerId.size() <= 128 &&
+             data.status in ['pending', 'approved', 'rejected', 'changes_requested', 'suspended'] &&
+             data.isActive is bool &&
+             data.adminFeedback is string && data.adminFeedback.size() <= 500 &&
+             data.get('isSample', false) is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+               'propertyId', 'managerId', 'roomNumber', 'roomType',
+               'totalBeds', 'occupiedBeds', 'availableBeds', 'monthlyRent',
+               'isAvailable', 'notes', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'propertyId', 'managerId', 'roomNumber', 'roomType',
+               'totalBeds', 'occupiedBeds', 'availableBeds', 'monthlyRent',
+               'isAvailable', 'notes', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.propertyId) &&
+             data.managerId is string && data.managerId.size() >= 1 && data.managerId.size() <= 128 &&
+             data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 32 &&
+             data.roomType in ['Single', 'Double', 'Triple', 'Four-Sharing', 'Dorm'] &&
+             data.totalBeds is int && data.totalBeds >= 1 && data.totalBeds <= 50 &&
+             data.occupiedBeds is int && data.occupiedBeds >= 0 && data.occupiedBeds <= data.totalBeds &&
+             data.availableBeds is int && data.availableBeds >= 0 && data.availableBeds <= data.totalBeds &&
+             data.availableBeds == data.totalBeds - data.occupiedBeds &&
+             data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 1000000 &&
+             data.isAvailable is bool &&
+             data.notes is string && data.notes.size() <= 200 &&
+             data.get('isSample', false) is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+               'propertyId', 'propertyName', 'managerId', 'studentUid',
+               'studentName', 'studentEmail', 'studentPhone', 'roomId',
+               'roomType', 'roomNumber', 'moveInDate', 'notes',
+               'status', 'managerResponse', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'propertyId', 'propertyName', 'managerId', 'studentUid',
+               'studentName', 'studentEmail', 'studentPhone', 'roomId',
+               'roomType', 'roomNumber', 'moveInDate', 'notes',
+               'status', 'managerResponse', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.propertyId) &&
+             data.propertyName is string && data.propertyName.size() >= 2 && data.propertyName.size() <= 100 &&
+             data.managerId is string && data.managerId.size() >= 1 && data.managerId.size() <= 128 &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 160 &&
+             data.studentPhone is string && data.studentPhone.size() <= 24 &&
+             data.roomId is string && data.roomId.size() <= 128 &&
+             data.roomType in ['Single', 'Double', 'Triple', 'Four-Sharing', 'Dorm'] &&
+             data.roomNumber is string && data.roomNumber.size() <= 32 &&
+             data.moveInDate is string && data.moveInDate.size() <= 20 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.status in ['pending', 'confirmed', 'rejected', 'cancelled'] &&
+             data.managerResponse is string && data.managerResponse.size() <= 300 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidHostelNotice(data) {
+      return data.keys().hasAll([
+               'hostelId', 'title', 'category', 'priority', 'body',
+               'attachmentUrl', 'pinned', 'authorUid', 'authorName',
+               'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hostelId', 'title', 'category', 'priority', 'body',
+               'attachmentUrl', 'pinned', 'authorUid', 'authorName',
+               'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.hostelId) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.category in ['General', 'Pinned', 'Mess', 'Maintenance', 'Events', 'Rules'] &&
+             data.priority in ['Normal', 'Important', 'Urgent'] &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 1500 &&
+             data.attachmentUrl is string && data.attachmentUrl.size() <= 180000 &&
+             data.pinned is bool &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.isSample is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidHostelComplaint(data) {
+      return data.keys().hasAll([
+               'trackingId', 'hostelId', 'authorUid', 'authorDisplayName', 'category',
+               'priority', 'privacyMode', 'title', 'description', 'evidenceUrls',
+               'status', 'assignedToName', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'trackingId', 'hostelId', 'authorUid', 'authorDisplayName', 'category',
+               'priority', 'privacyMode', 'title', 'description', 'evidenceUrls',
+               'status', 'assignedToName', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             data.trackingId is string && data.trackingId.size() >= 4 && data.trackingId.size() <= 32 &&
+             isValidId(data.hostelId) &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 100 &&
+             data.category in [
+               'Water and Plumbing', 'Electricity', 'Cleanliness and Hygiene',
+               'Food and Mess', 'Room and Furniture', 'Wi-Fi and Internet',
+               'Security and Safety', 'Management Issues', 'Other Complaints'
+             ] &&
+             data.priority in ['Low', 'Medium', 'High', 'Urgent'] &&
+             data.privacyMode in ['standard', 'confidential', 'anonymous'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1500 &&
+             isValidStringList(data.evidenceUrls, 3, 180000) &&
+             data.status in ['Submitted', 'Under Review', 'In Progress', 'Escalated', 'Resolved'] &&
+             data.assignedToName is string && data.assignedToName.size() <= 100 &&
+             data.isSample is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidTicketMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'senderRole', 'body', 'createdAt']) &&
+             data.keys().hasOnly(['senderUid', 'senderName', 'senderRole', 'body', 'createdAt']) &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+             data.senderRole in ['student', 'manager', 'admin', 'safeguarding'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMaintenanceRequest(data) {
+      return data.keys().hasAll([
+               'hostelId', 'title', 'area', 'category', 'priority', 'status',
+               'assignedStaff', 'description', 'reportedByUid', 'reportedByName',
+               'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hostelId', 'title', 'area', 'category', 'priority', 'status',
+               'assignedStaff', 'description', 'reportedByUid', 'reportedByName',
+               'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.hostelId) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.area is string && data.area.size() <= 120 &&
+             data.category is string && data.category.size() <= 80 &&
+             data.priority in ['Low', 'Medium', 'High', 'Urgent'] &&
+             data.status in ['Open', 'Assigned', 'In Progress', 'Completed'] &&
+             data.assignedStaff is string && data.assignedStaff.size() <= 100 &&
+             data.description is string && data.description.size() <= 1200 &&
+             data.reportedByUid is string && data.reportedByUid.size() >= 1 && data.reportedByUid.size() <= 128 &&
+             data.reportedByName is string && data.reportedByName.size() >= 1 && data.reportedByName.size() <= 100 &&
+             data.isSample is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidMessMenu(data) {
+      return data.keys().hasAll([
+               'hostelId', 'breakfastTime', 'lunchTime', 'snacksTime',
+               'dinnerTime', 'specialNote', 'days', 'updatedByUid', 'isSample', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hostelId', 'breakfastTime', 'lunchTime', 'snacksTime',
+               'dinnerTime', 'specialNote', 'days', 'updatedByUid', 'isSample', 'updatedAt'
+             ]) &&
+             isValidId(data.hostelId) &&
+             data.breakfastTime is string && data.breakfastTime.size() <= 60 &&
+             data.lunchTime is string && data.lunchTime.size() <= 60 &&
+             data.snacksTime is string && data.snacksTime.size() <= 60 &&
+             data.dinnerTime is string && data.dinnerTime.size() <= 60 &&
+             data.specialNote is string && data.specialNote.size() <= 400 &&
+             data.days is list && data.days.size() == 7 &&
+             data.days[0] is map &&
+             data.days[0].keys().hasAll(['day', 'breakfast', 'lunch', 'snacks', 'dinner']) &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.isSample is bool &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityPost(data) {
+      return data.keys().hasAll([
+               'hostelId', 'authorUid', 'authorName', 'authorRole',
+               'category', 'title', 'body', 'pinned', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hostelId', 'authorUid', 'authorName', 'authorRole',
+               'category', 'title', 'body', 'pinned', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.hostelId) &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.authorRole in ['student', 'manager', 'admin'] &&
+             data.category in ['Discussion', 'Event', 'Update', 'Question'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 1500 &&
+             data.pinned is bool &&
+             data.isSample is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityComment(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'authorRole', 'body', 'createdAt']) &&
+             data.keys().hasOnly(['authorUid', 'authorName', 'authorRole', 'body', 'createdAt']) &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.authorRole in ['student', 'manager', 'admin'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 600 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidHostelStaff(data) {
+      return data.keys().hasAll([
+               'hostelId', 'name', 'role', 'phone', 'email', 'shift',
+               'status', 'isSafeguardingAuthorized', 'linkedUid', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hostelId', 'name', 'role', 'phone', 'email', 'shift',
+               'status', 'isSafeguardingAuthorized', 'linkedUid', 'isSample', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.hostelId) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.role in ['Warden', 'Assistant Warden', 'Caretaker', 'Mess Supervisor', 'Security Lead', 'Safeguarding Officer'] &&
+             data.phone is string && data.phone.size() <= 24 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.shift is string && data.shift.size() <= 80 &&
+             data.status in ['active', 'inactive'] &&
+             data.isSafeguardingAuthorized is bool &&
+             data.linkedUid is string && data.linkedUid.size() <= 128 &&
+             data.isSample is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSampleResident(data) {
+      return data.keys().hasAll(['hostelId', 'name', 'room', 'course', 'year', 'status', 'isSample', 'createdAt']) &&
+             data.keys().hasOnly(['hostelId', 'name', 'room', 'course', 'year', 'status', 'isSample', 'createdAt']) &&
+             isValidId(data.hostelId) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.room is string && data.room.size() <= 32 &&
+             data.course is string && data.course.size() <= 100 &&
+             data.year is string && data.year.size() <= 32 &&
+             data.status in ['approved', 'pending', 'rejected'] &&
+             data.isSample == true &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidHostelGroup(data) {
+      return data.keys().hasAll(['name', 'category', 'description', 'createdAt']) &&
+             data.keys().hasOnly(['name', 'category', 'description', 'createdAt']) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.category in ['Announcements', 'Mess', 'Sports', 'Floor'] &&
+             data.description is string && data.description.size() <= 200 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidHostelContact(data) {
+      return data.keys().hasAll(['label', 'role', 'phone', 'createdAt']) &&
+             data.keys().hasOnly(['label', 'role', 'phone', 'createdAt']) &&
+             data.label is string && data.label.size() >= 2 && data.label.size() <= 80 &&
+             data.role is string && data.role.size() <= 80 &&
+             data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 24 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'phone', 'room', 'role', 'hostelId', 'status', 'createdAt']) &&
+             data.keys().hasOnly(['name', 'email', 'phone', 'room', 'role', 'hostelId', 'status', 'createdAt']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.phone is string && data.phone.size() <= 24 &&
+             data.room is string && data.room.size() <= 32 &&
+             data.role in ['student', 'manager', 'admin'] &&
+             data.hostelId is string && (data.hostelId == '' || isValidId(data.hostelId)) &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidSafeReport(data) {
+      return data.keys().hasAll([
+               'trackingId', 'authorUid', 'authorDisplayName', 'hostelId',
+               'category', 'priority', 'privacyMode', 'title', 'description',
+               'evidenceUrls', 'status', 'safeguardingNotes', 'isSample',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'trackingId', 'authorUid', 'authorDisplayName', 'hostelId',
+               'category', 'priority', 'privacyMode', 'title', 'description',
+               'evidenceUrls', 'status', 'safeguardingNotes', 'isSample',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.trackingId is string && data.trackingId.size() >= 4 && data.trackingId.size() <= 32 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 100 &&
+             isValidId(data.hostelId) &&
+             data.category in ['Bullying and Ragging', 'Harassment and Discrimination', 'Safety Threat', 'Staff Misconduct', 'Other'] &&
+             data.priority in ['Low', 'Medium', 'High', 'Urgent'] &&
+             data.privacyMode in ['confidential', 'anonymous'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 2000 &&
+             isValidStringList(data.evidenceUrls, 3, 180000) &&
+             data.status in ['Submitted', 'Under Review', 'In Progress', 'Escalated', 'Resolved'] &&
+             data.safeguardingNotes is string && data.safeguardingNotes.size() <= 500 &&
+             data.isSample is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Optional console-only admin marker collection (never writable from client)
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Student-facing directory: ONLY approved & active properties are readable publicly
+    match /hostelDirectory/{hostelId} {
+      allow get: if isValidId(hostelId) && ((existing().status == 'approved' && existing().isActive == true) || isAdmin());
+      allow list: if (existing().status == 'approved' && existing().isActive == true) || isAdmin();
+      allow create: if isValidId(hostelId) && isValidHostelDirectoryEntry(incoming()) && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isValidId(hostelId) && isValidHostelDirectoryEntry(incoming()) && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          isPropertyOwner(hostelId) &&
+          existing().status == 'approved' &&
+          existing().isActive == true &&
+          incoming().status == existing().status &&
+          incoming().isActive == existing().isActive &&
+          incoming().managerId == existing().managerId
+        )
+      );
+      allow delete: if isValidId(hostelId) && isAdmin();
+    }
+
+    // Properties & strictly separated hostel-scoped subcollections
+    match /hostels/{hostelId} {
+      allow get: if isValidId(hostelId) && (
+        isAdmin() ||
+        existing().get('managerId', '') == request.auth.uid ||
+        existing().get('managerUid', '') == request.auth.uid ||
+        (existing().get('status', 'approved') == 'approved' && existing().get('isActive', true) == true && isApprovedMemberOfHostel(hostelId))
+      );
+      allow list: if isAdmin() || (isApprovedManager() && existing().managerId == request.auth.uid);
+      allow create: if isValidId(hostelId) && isValidHostel(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          isApprovedManager() &&
+          incoming().managerId == request.auth.uid &&
+          incoming().status == 'pending' &&
+          incoming().isActive == false &&
+          incoming().adminFeedback == ''
+        )
+      );
+      allow update: if isValidId(hostelId) && isValidHostel(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isPropertyOwner(hostelId) &&
+            incoming().managerId == existing().managerId &&
+            incoming().isActive == existing().isActive &&
+            incoming().adminFeedback == existing().adminFeedback &&
+            (
+              incoming().status == existing().status ||
+              (existing().status == 'changes_requested' && incoming().status == 'pending')
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'propertyType', 'city', 'address', 'locationLandmark',
+              'description', 'photos', 'wardenName', 'wardenNote', 'contactNumber',
+              'monthlyRent', 'roomTypes', 'availableBeds', 'totalCapacity',
+              'facilities', 'rules', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(hostelId) && (
+        isAdmin() ||
+        (isPropertyOwner(hostelId) && existing().status in ['pending', 'rejected', 'changes_requested'])
+      );
+
+      match /rooms/{roomId} {
+        allow get, list: if isValidId(hostelId) && (
+          isAdmin() ||
+          isPropertyOwner(hostelId) ||
+          (isSignedIn() && exists(/databases/$(database)/documents/hostelDirectory/$(hostelId)))
+        );
+        allow create: if isValidId(hostelId) && isValidId(roomId) && isValidRoom(incoming()) &&
+          incoming().propertyId == hostelId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isPropertyOwner(hostelId) && incoming().managerId == request.auth.uid));
+        allow update: if isValidId(hostelId) && isValidId(roomId) && isValidRoom(incoming()) &&
+          incoming().propertyId == existing().propertyId &&
+          incoming().managerId == existing().managerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || isPropertyOwner(hostelId));
+        allow delete: if isValidId(hostelId) && isValidId(roomId) && (isAdmin() || isPropertyOwner(hostelId));
+      }
+
+      match /notices/{noticeId} {
+        allow get: if isValidId(hostelId) && isValidId(noticeId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+        allow list: if isValidId(hostelId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+        allow create: if isValidId(hostelId) && isValidId(noticeId) && isValidHostelNotice(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || isManagerOfHostel(hostelId));
+        allow update: if isValidId(hostelId) && isValidId(noticeId) && isValidHostelNotice(incoming()) &&
+          incoming().hostelId == existing().hostelId &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'priority', 'body', 'attachmentUrl', 'pinned', 'updatedAt']) &&
+          (isAdmin() || isManagerOfHostel(hostelId));
+        allow delete: if isValidId(hostelId) && isValidId(noticeId) && (isAdmin() || isManagerOfHostel(hostelId));
+      }
+
+      match /complaints/{complaintId} {
+        allow get: if isValidId(hostelId) && isValidId(complaintId) && (
+          isAdmin() ||
+          isManagerOfHostel(hostelId) ||
+          (isApprovedStudentOfHostel(hostelId) && existing().authorUid == request.auth.uid)
+        );
+        allow list: if isValidId(hostelId) && (
+          isAdmin() ||
+          isManagerOfHostel(hostelId) ||
+          (isApprovedStudentOfHostel(hostelId) && existing().authorUid == request.auth.uid)
+        );
+        allow create: if isValidId(hostelId) && isValidId(complaintId) && isValidHostelComplaint(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/hostels/$(hostelId)) && (
+            isAdmin() ||
+            (
+              isApprovedStudentOfHostel(hostelId) &&
+              incoming().authorUid == request.auth.uid &&
+              incoming().status == 'Submitted' &&
+              incoming().isSample == false
+            )
+          );
+        allow update: if isValidId(hostelId) && isValidId(complaintId) && isValidHostelComplaint(incoming()) &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().hostelId == existing().hostelId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedToName', 'updatedAt']) &&
+          (isAdmin() || isManagerOfHostel(hostelId));
+        allow delete: if isValidId(hostelId) && isValidId(complaintId) && isAdmin();
+
+        match /messages/{messageId} {
+          allow get, list: if isValidId(hostelId) && isValidId(complaintId) && (
+            isAdmin() ||
+            isManagerOfHostel(hostelId) ||
+            (
+              isApprovedStudentOfHostel(hostelId) &&
+              get(/databases/$(database)/documents/hostels/$(hostelId)/complaints/$(complaintId)).data.authorUid == request.auth.uid
+            )
+          );
+          allow create: if isValidId(hostelId) && isValidId(complaintId) && isValidId(messageId) &&
+            isValidTicketMessage(incoming()) &&
+            incoming().senderUid == request.auth.uid &&
+            incoming().createdAt == request.time && (
+              isAdmin() ||
+              isManagerOfHostel(hostelId) ||
+              (
+                isApprovedStudentOfHostel(hostelId) &&
+                incoming().senderRole == 'student' &&
+                get(/databases/$(database)/documents/hostels/$(hostelId)/complaints/$(complaintId)).data.authorUid == request.auth.uid
+              )
+            );
+          allow update, delete: if false;
+        }
+      }
+
+      match /maintenance/{requestId} {
+        allow get, list: if isValidId(hostelId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+        allow create: if isValidId(hostelId) && isValidId(requestId) && isValidMaintenanceRequest(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().reportedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            isManagerOfHostel(hostelId) ||
+            (isApprovedStudentOfHostel(hostelId) && incoming().status == 'Open' && incoming().isSample == false)
+          );
+        allow update: if isValidId(hostelId) && isValidId(requestId) && isValidMaintenanceRequest(incoming()) &&
+          incoming().hostelId == existing().hostelId &&
+          incoming().reportedByUid == existing().reportedByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'area', 'category', 'priority', 'status', 'assignedStaff', 'description', 'updatedAt']) &&
+          (isAdmin() || isManagerOfHostel(hostelId));
+        allow delete: if isValidId(hostelId) && isValidId(requestId) && (isAdmin() || isManagerOfHostel(hostelId));
+      }
+
+      match /messMenu/{menuId} {
+        allow get, list: if isValidId(hostelId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+        allow create, update: if isValidId(hostelId) && isValidId(menuId) && isValidMessMenu(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || isManagerOfHostel(hostelId));
+        allow delete: if isValidId(hostelId) && isValidId(menuId) && (isAdmin() || isManagerOfHostel(hostelId));
+      }
+
+      match /communityPosts/{postId} {
+        allow get, list: if isValidId(hostelId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+        allow create: if isValidId(hostelId) && isValidId(postId) && isValidCommunityPost(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            isManagerOfHostel(hostelId) ||
+            (isApprovedStudentOfHostel(hostelId) && incoming().authorRole == 'student' && incoming().pinned == false && incoming().isSample == false)
+          );
+        allow update: if isValidId(hostelId) && isValidId(postId) && isValidCommunityPost(incoming()) &&
+          incoming().hostelId == existing().hostelId &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            isManagerOfHostel(hostelId) ||
+            (
+              isApprovedStudentOfHostel(hostelId) &&
+              existing().authorUid == request.auth.uid &&
+              incoming().pinned == existing().pinned &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'body', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(hostelId) && isValidId(postId) && (
+          isAdmin() ||
+          isManagerOfHostel(hostelId) ||
+          (isApprovedStudentOfHostel(hostelId) && existing().authorUid == request.auth.uid)
+        );
+
+        match /comments/{commentId} {
+          allow get, list: if isValidId(hostelId) && isValidId(postId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+          allow create: if isValidId(hostelId) && isValidId(postId) && isValidId(commentId) &&
+            isValidCommunityComment(incoming()) &&
+            incoming().authorUid == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            (isAdmin() || isApprovedMemberOfHostel(hostelId));
+          allow update: if false;
+          allow delete: if isValidId(hostelId) && isValidId(postId) && isValidId(commentId) && (
+            isAdmin() ||
+            isManagerOfHostel(hostelId) ||
+            (isApprovedStudentOfHostel(hostelId) && existing().authorUid == request.auth.uid)
+          );
+        }
+      }
+
+      match /staff/{staffId} {
+        allow get, list: if isValidId(hostelId) && (isAdmin() || isManagerOfHostel(hostelId));
+        allow create: if isValidId(hostelId) && isValidId(staffId) && isValidHostelStaff(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (isManagerOfHostel(hostelId) && incoming().isSafeguardingAuthorized == false)
+          );
+        allow update: if isValidId(hostelId) && isValidId(staffId) && isValidHostelStaff(incoming()) &&
+          incoming().hostelId == existing().hostelId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (isManagerOfHostel(hostelId) && incoming().isSafeguardingAuthorized == existing().isSafeguardingAuthorized)
+          );
+        allow delete: if isValidId(hostelId) && isValidId(staffId) && (isAdmin() || isManagerOfHostel(hostelId));
+      }
+
+      match /sampleResidents/{residentId} {
+        allow get, list: if isValidId(hostelId) && (isAdmin() || isManagerOfHostel(hostelId));
+        allow create, update: if isValidId(hostelId) && isValidId(residentId) && isValidSampleResident(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().createdAt == request.time &&
+          isAdmin();
+        allow delete: if isValidId(hostelId) && isValidId(residentId) && (isAdmin() || isManagerOfHostel(hostelId));
+      }
+
+      match /groups/{groupId} {
+        allow get, list: if isValidId(hostelId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+        allow create: if isValidId(hostelId) && isValidId(groupId) && isValidHostelGroup(incoming()) && incoming().createdAt == request.time && (isAdmin() || isManagerOfHostel(hostelId));
+        allow update: if isValidId(hostelId) && isValidId(groupId) && isValidHostelGroup(incoming()) && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description']) && (isAdmin() || isManagerOfHostel(hostelId));
+        allow delete: if isValidId(hostelId) && isValidId(groupId) && (isAdmin() || isManagerOfHostel(hostelId));
+      }
+
+      match /contacts/{contactId} {
+        allow get, list: if isValidId(hostelId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
+        allow create: if isValidId(hostelId) && isValidId(contactId) && isValidHostelContact(incoming()) && incoming().createdAt == request.time && (isAdmin() || isManagerOfHostel(hostelId));
+        allow update: if isValidId(hostelId) && isValidId(contactId) && isValidHostelContact(incoming()) && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'role', 'phone']) && (isAdmin() || isManagerOfHostel(hostelId));
+        allow delete: if isValidId(hostelId) && isValidId(contactId) && (isAdmin() || isManagerOfHostel(hostelId));
+      }
+    }
+
+    // Bookings collection with owner/student scoping & anti-double-allocation checks
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        isAdmin() ||
+        existing().studentUid == request.auth.uid ||
+        existing().managerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().studentUid == request.auth.uid ||
+        existing().managerId == request.auth.uid
+      );
+      allow create: if isSignedIn() && isValidId(bookingId) && isValidBooking(incoming()) &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().managerResponse == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/hostelDirectory/$(incoming().propertyId)) &&
+        get(/databases/$(database)/documents/hostelDirectory/$(incoming().propertyId)).data.status == 'approved' &&
+        get(/databases/$(database)/documents/hostelDirectory/$(incoming().propertyId)).data.isActive == true &&
+        get(/databases/$(database)/documents/hostelDirectory/$(incoming().propertyId)).data.managerId == incoming().managerId &&
+        get(/databases/$(database)/documents/hostelDirectory/$(incoming().propertyId)).data.availableBeds >= 1 && (
+          incoming().roomId == '' ||
+          (
+            isValidId(incoming().roomId) &&
+            exists(/databases/$(database)/documents/hostels/$(incoming().propertyId)/rooms/$(incoming().roomId)) &&
+            get(/databases/$(database)/documents/hostels/$(incoming().propertyId)/rooms/$(incoming().roomId)).data.availableBeds >= 1
+          )
+        );
+      allow update: if isSignedIn() && isValidId(bookingId) && isValidBooking(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().propertyId == existing().propertyId &&
+        incoming().managerId == existing().managerId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isApprovedManager() &&
+            existing().managerId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status in ['confirmed', 'rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'roomId', 'roomNumber', 'roomType', 'managerResponse', 'updatedAt'])
+          ) ||
+          (
+            existing().studentUid == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Users collection with strict PII isolation, role immutability, and one-time approved hostel selection
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        isAdmin() ||
+        (isApprovedManager() && existing().role == 'student' && existing().hostelId != '' && isPropertyOwner(existing().hostelId))
+      );
+      allow list: if isAdmin() || (
+        isApprovedManager() &&
+        existing().role == 'student' &&
+        existing().hostelId != '' &&
+        (
+          existing().hostelId == callerUser().hostelId ||
+          get(/databases/$(database)/documents/hostels/$(existing().hostelId)).data.managerId == request.auth.uid
+        )
+      );
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        request.auth.token.email is string &&
+        isValidUser(incoming()) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time && (
+          (
+            incoming().role == 'student' &&
+            incoming().status == 'pending' &&
+            (incoming().hostelId == '' || exists(/databases/$(database)/documents/hostelDirectory/$(incoming().hostelId)))
+          ) ||
+          (
+            incoming().role == 'manager' &&
+            incoming().status == 'approved' &&
+            incoming().hostelId == ''
+          )
+        );
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) &&
+        incoming().createdAt == existing().createdAt && (
+          // Tier 1: Platform Administrator can assign role, hostelId, or status
+          (
+            isAdmin() &&
+            incoming().email == existing().email &&
+            (incoming().hostelId == '' || exists(/databases/$(database)/documents/hostels/$(incoming().hostelId))) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'hostelId', 'status', 'name', 'phone', 'room'])
+          ) ||
+          // Tier 2: Property Owner / Manager can approve/reject/assign room for students in THEIR owned properties ONLY
+          (
+            isApprovedManager() &&
+            existing().role == 'student' &&
+            existing().hostelId != '' &&
+            isPropertyOwner(existing().hostelId) &&
+            incoming().role == existing().role &&
+            incoming().hostelId == existing().hostelId &&
+            incoming().email == existing().email &&
+            incoming().status in ['approved', 'rejected', 'pending'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'room'])
+          ) ||
+          // Tier 3a: User can edit only name, phone, room on their own profile
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().hostelId == existing().hostelId &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'room'])
+          ) ||
+          // Tier 3b: Unassigned student can select ONE approved & active hostel from directory
+          (
+            request.auth.uid == userId &&
+            existing().role == 'student' &&
+            existing().hostelId == '' &&
+            existing().status == 'pending' &&
+            incoming().role == 'student' &&
+            incoming().email == existing().email &&
+            isValidId(incoming().hostelId) &&
+            exists(/databases/$(database)/documents/hostelDirectory/$(incoming().hostelId)) &&
+            get(/databases/$(database)/documents/hostelDirectory/$(incoming().hostelId)).data.status == 'approved' &&
+            get(/databases/$(database)/documents/hostelDirectory/$(incoming().hostelId)).data.isActive == true &&
+            incoming().status == 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['hostelId', 'status'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Sensitive safeguarding reports (Bullying, Ragging, Harassment, Safety Threat, Staff Misconduct)
+    // Readable ONLY by author, explicitly authorized safeguarding staff, and Platform Administrators — NEVER regular managers
+    match /safeReports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (
+        isAdmin() ||
+        existing().authorUid == request.auth.uid ||
+        isAuthorizedSafeguarding(existing().hostelId)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().authorUid == request.auth.uid ||
+        isAuthorizedSafeguarding(existing().hostelId)
+      );
+      allow create: if isSignedIn() && isValidId(reportId) && isValidSafeReport(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            incoming().status == 'Submitted' &&
+            incoming().safeguardingNotes == '' &&
+            incoming().isSample == false &&
+            isApprovedMemberOfHostel(incoming().hostelId)
+          )
+        );
+      allow update: if isSignedIn() && isValidId(reportId) && isValidSafeReport(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().hostelId == existing().hostelId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'safeguardingNotes', 'updatedAt']) &&
+        isAuthorizedSafeguarding(existing().hostelId);
+      allow delete: if isValidId(reportId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() && isValidId(reportId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/safeReports/$(reportId)).data.authorUid == request.auth.uid ||
+          isAuthorizedSafeguarding(get(/databases/$(database)/documents/safeReports/$(reportId)).data.hostelId)
+        );
+        allow create: if isSignedIn() && isValidId(reportId) && isValidId(messageId) &&
+          isValidTicketMessage(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time && (
+            isAdmin() ||
+            isAuthorizedSafeguarding(get(/databases/$(database)/documents/safeReports/$(reportId)).data.hostelId) ||
+            (
+              incoming().senderRole == 'student' &&
+              get(/databases/$(database)/documents/safeReports/$(reportId)).data.authorUid == request.auth.uid
+            )
+          );
+        allow update, delete: if false;
+      }
+    }
+  }
+}
