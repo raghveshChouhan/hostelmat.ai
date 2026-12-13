@@ -550,6 +550,26 @@ export function AdminDashboard({
       {/* TAB 1: PROPERTY MODERATION */}
       {activeTab === 'moderation' && (
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1838] p-5 sm:p-6 space-y-5 shadow-sm">
+          {!sampleExists && hostels.length === 0 && (
+            <div className="rounded-xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 text-xs sm:text-sm text-indigo-950 dark:text-indigo-200">
+                <p className="font-semibold">No properties exist yet — seed FAB Hostel in 1 click</p>
+                <p className="opacity-85">
+                  Adds FAB Hostel (Bangalore) with sample residents, notices, complaints, mess menu, and community posts.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={seedingSample}
+                onClick={handleSeedFabHostel}
+                className="min-h-[40px] inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-semibold shrink-0 disabled:opacity-60"
+              >
+                {seedingSample ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                <span>Add Test Hostel (FAB Hostel)</span>
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <Building2 className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />

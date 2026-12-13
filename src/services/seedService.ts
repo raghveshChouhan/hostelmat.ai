@@ -13,10 +13,11 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import { DEFAULT_WEEKLY_MENU_DAYS } from './workspaceService';
 
 export const SAMPLE_FAB_HOSTEL_ID = 'sample-fab-hostel';
+export const SAMPLE_WARDEN_UID = 'sample-warden-uid';
 
 export async function checkFabHostelSampleExists(): Promise<boolean> {
   try {
-    const snap = await getDoc(doc(db, 'hostels', SAMPLE_FAB_HOSTEL_ID));
+    const snap = await getDoc(doc(db, 'hostelDirectory', SAMPLE_FAB_HOSTEL_ID));
     return snap.exists();
   } catch {
     return false;
@@ -26,12 +27,17 @@ export async function checkFabHostelSampleExists(): Promise<boolean> {
 /**
  * Seeds repeatable, isolated sample data for FAB Hostel (Bangalore, Karnataka).
  * Strictly labelled with `isSample: true`, creates zero fake Auth accounts,
- * and can be cleanly removed at any time via `removeFabHostelSampleData()`.
+ * and can be cleanly removed by Platform Administrators via `removeFabHostelSampleData()`.
  */
 export async function seedFabHostelSampleData(
-  adminUid: string,
-  adminName: string
+  callerUid: string,
+  callerName: string
 ): Promise<void> {
+  const alreadyExists = await checkFabHostelSampleExists();
+  if (alreadyExists) {
+    return;
+  }
+
   const photos = [
     '/src/assets/images/fab_hostel_exterior_1797090609128.jpg',
     '/src/assets/images/hostel_study_lounge_1797090609733.jpg',
@@ -60,7 +66,7 @@ export async function seedFabHostelSampleData(
     facilities,
     rules:
       'Sample rules: Gate entry closes at 10:30 PM. Visitors allowed in lobby 9 AM – 7 PM. Zero tolerance for ragging, smoking, or alcohol on campus.',
-    managerId: adminUid,
+    managerId: SAMPLE_WARDEN_UID,
     status: 'approved',
     isActive: true,
     isSample: true,
@@ -86,7 +92,7 @@ export async function seedFabHostelSampleData(
     facilities,
     rules:
       'Sample rules: Gate entry closes at 10:30 PM. Visitors allowed in lobby 9 AM – 7 PM. Zero tolerance for ragging, smoking, or alcohol on campus.',
-    managerId: adminUid,
+    managerId: SAMPLE_WARDEN_UID,
     status: 'approved',
     isActive: true,
     adminFeedback: '',
@@ -162,7 +168,7 @@ export async function seedFabHostelSampleData(
       body: n.body,
       attachmentUrl: '',
       pinned: n.pinned,
-      authorUid: adminUid,
+      authorUid: callerUid,
       authorName: 'Rajesh Kumar (Warden)',
       isSample: true,
       createdAt: serverTimestamp(),
@@ -237,7 +243,7 @@ export async function seedFabHostelSampleData(
     batch2.set(doc(db, 'hostels', SAMPLE_FAB_HOSTEL_ID, 'complaints', c.id), {
       trackingId: c.trackingId,
       hostelId: SAMPLE_FAB_HOSTEL_ID,
-      authorUid: adminUid,
+      authorUid: callerUid,
       authorDisplayName: c.authorDisplayName,
       category: c.category,
       priority: c.priority,
@@ -256,7 +262,7 @@ export async function seedFabHostelSampleData(
   // 1 sample anonymous bullying report (strictly in /safeReports, hidden from regular hostel managers)
   batch2.set(doc(db, 'safeReports', 'sample-safereport-bullying-1'), {
     trackingId: 'HM-SAFE99',
-    authorUid: adminUid,
+    authorUid: callerUid,
     authorDisplayName: 'Anonymous Resident',
     hostelId: SAMPLE_FAB_HOSTEL_ID,
     category: 'Bullying and Ragging',
@@ -283,8 +289,8 @@ export async function seedFabHostelSampleData(
     status: 'In Progress',
     assignedStaff: 'Suresh Technician',
     description: 'Displays E4 drainage alert mid-cycle; replacement drain pump ordered.',
-    reportedByUid: adminUid,
-    reportedByName: adminName || 'Platform Admin',
+    reportedByUid: callerUid,
+    reportedByName: callerName || 'HostelMate User',
     isSample: true,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -299,8 +305,8 @@ export async function seedFabHostelSampleData(
     status: 'Assigned',
     assignedStaff: 'Security Lead',
     description: 'Secondary fingerprint reader slow to respond during morning rush.',
-    reportedByUid: adminUid,
-    reportedByName: adminName || 'Platform Admin',
+    reportedByUid: callerUid,
+    reportedByName: callerName || 'HostelMate User',
     isSample: true,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -316,7 +322,7 @@ export async function seedFabHostelSampleData(
     specialNote:
       'Sample menu: Pure RO drinking water & fresh fruit bowl provided daily. High-protein sprout counter open at breakfast.',
     days: DEFAULT_WEEKLY_MENU_DAYS,
-    updatedByUid: adminUid,
+    updatedByUid: callerUid,
     isSample: true,
     updatedAt: serverTimestamp(),
   });
@@ -348,7 +354,7 @@ export async function seedFabHostelSampleData(
   for (const p of posts) {
     batch2.set(doc(db, 'hostels', SAMPLE_FAB_HOSTEL_ID, 'communityPosts', p.id), {
       hostelId: SAMPLE_FAB_HOSTEL_ID,
-      authorUid: adminUid,
+      authorUid: callerUid,
       authorName: 'FAB Hostel Community (Sample)',
       authorRole: 'manager',
       category: p.category,
@@ -370,7 +376,7 @@ export async function seedFabHostelSampleData(
   for (const rm of rooms) {
     batch2.set(doc(db, 'hostels', SAMPLE_FAB_HOSTEL_ID, 'rooms', rm.id), {
       propertyId: SAMPLE_FAB_HOSTEL_ID,
-      managerId: adminUid,
+      managerId: SAMPLE_WARDEN_UID,
       roomNumber: rm.roomNumber,
       roomType: rm.roomType,
       totalBeds: rm.totalBeds,

@@ -5,6 +5,7 @@ import {
   ImagePlus,
   Loader2,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -194,11 +195,49 @@ export function PropertyForm({
     }
   };
 
+  const handleFillTestHostel = () => {
+    setError('');
+    setName('Sunrise Scholars Test Hostel');
+    setPropertyType('Boys Hostel');
+    setCity('Bangalore, Karnataka');
+    setLocationLandmark('Indiranagar Metro Station');
+    setAddress('42 Example Avenue, Indiranagar, Bangalore, Karnataka');
+    setDescription(
+      'Test Hostel: High-speed campus Wi-Fi, 3 hygienic homestyle mess meals daily, 24/7 CCTV security, quiet study room, and twin/triple ventilated rooms.'
+    );
+    setPhotos(['/src/assets/images/fab_hostel_exterior_1797090609128.jpg']);
+    setWardenName('Rajesh Kumar');
+    setWardenNote('Office hours: 8:30 AM – 8:00 PM at Ground Floor Reception.');
+    setContactNumber('9876543210');
+    setMonthlyRent('9500');
+    setTotalCapacity('60');
+    setAvailableBeds('12');
+    setRoomTypes(['Single', 'Double', 'Triple']);
+    setFacilities(['Wi-Fi', 'Meals / Mess', 'Laundry', 'CCTV Security', 'Study Room', 'RO Drinking Water']);
+    setRules('Gate entry closes at 10:30 PM. Visitors allowed in common lobby 9 AM – 7 PM.');
+  };
+
   return (
     <form
       onSubmit={(e) => handleFormSubmit(e, false)}
       className="space-y-6"
     >
+      {!initialProperty && (
+        <div className="rounded-xl border border-indigo-200/70 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-indigo-950 dark:text-indigo-200">
+            Want to test property submission quickly? Auto-fill realistic hostel details in one click.
+          </div>
+          <button
+            type="button"
+            onClick={handleFillTestHostel}
+            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 text-xs font-semibold shrink-0 whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Fill Test Hostel Details</span>
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 p-3.5 flex items-start gap-2.5 text-sm text-red-800 dark:text-red-300">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

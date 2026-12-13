@@ -20,6 +20,10 @@ import { HostelMateAgentOperations } from '../services/agentOperations';
 import { submitBookingRequest } from '../services/bookingService';
 import { studentSelectHostel } from '../services/hostelService';
 import {
+  checkFabHostelSampleExists,
+  seedFabHostelSampleData,
+} from '../services/seedService';
+import {
   BLUEPRINT_LIMITS,
   HostelDirectoryEntry,
   PROPERTY_TYPES,
@@ -56,6 +60,9 @@ export function HostelDiscoveryScreen({
   const [bookingNotes, setBookingNotes] = useState('');
   const [submittingBooking, setSubmittingBooking] = useState(false);
 
+  const [sampleExists, setSampleExists] = useState<boolean>(true);
+  const [seedingSample, setSeedingSample] = useState(false);
+
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -64,12 +71,16 @@ export function HostelDiscoveryScreen({
     setError('');
     try {
       const parsedRent = Number(maxRent);
-      const results = await HostelMateAgentOperations.searchApprovedProperties({
-        queryText,
-        propertyType,
-        maxMonthlyRent: Number.isFinite(parsedRent) && parsedRent > 0 ? parsedRent : undefined,
-      });
+      const [results, exists] = await Promise.all([
+        HostelMateAgentOperations.searchApprovedProperties({
+          queryText,
+          propertyType,
+          maxMonthlyRent: Number.isFinite(parsedRent) && parsedRent > 0 ? parsedRent : undefined,
+        }),
+        checkFabHostelSampleExists(),
+      ]);
       setListings(results);
+      setSampleExists(exists);
     } catch (err) {
       setError(getReadableErrorMessage(err));
     } finally {
@@ -80,6 +91,21 @@ export function HostelDiscoveryScreen({
   useEffect(() => {
     loadListings();
   }, [loadListings]);
+
+  const handleAddTestHostel = async () => {
+    setError('');
+    setNotice('');
+    setSeedingSample(true);
+    try {
+      await seedFabHostelSampleData(profile.uid, profile.name);
+      setNotice('Test hostel "FAB Hostel (Bangalore)" added! Click "Select This Hostel" below to enter its dashboard.');
+      await loadListings();
+    } catch (err) {
+      setError(getReadableErrorMessage(err));
+    } finally {
+      setSeedingSample(false);
+    }
+  };
 
   const handleSelectHostel = async (item: HostelDirectoryEntry) => {
     setError('');
@@ -165,15 +191,32 @@ export function HostelDiscoveryScreen({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={loadListings}
-            disabled={loading}
-            className="self-start lg:self-auto min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#060E24] px-4 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh Directory</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+            {!sampleExists && (
+              <button
+                type="button"
+                onClick={handleAddTestHostel}
+                disabled={seedingSample || loading}
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 text-sm font-semibold disabled:opacity-60 shadow-sm"
+              >
+                {seedingSample ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>Add Test Hostel (FAB Hostel)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={loadListings}
+              disabled={loading}
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#060E24] px-4 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh Directory</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -515,15 +558,32 @@ export function HostelDiscoveryScreen({
               ))}
             </div>
           ) : listings.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1838] p-10 text-center space-y-2">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1838] p-10 text-center space-y-4">
               <Building2 className="w-10 h-10 mx-auto text-slate-400" />
-              <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                No approved hostels available yet
-              </p>
-              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                Adjust your search filters or ask your administrator to approve or seed
-                hostel listings.
-              </p>
+              <div className="space-y-1">
+                <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  No approved hostels available yet
+                </p>
+                <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                  Load the complete FAB Hostel test residence (with sample notices, mess menu,
+                  complaints, and community posts) or ask an administrator to approve listings.
+                </p>
+              </div>
+              {!sampleExists && (
+                <button
+                  type="button"
+                  onClick={handleAddTestHostel}
+                  disabled={seedingSample}
+                  className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold disabled:opacity-60 shadow-sm"
+                >
+                  {seedingSample ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                  <span>Add Test Hostel (FAB Hostel)</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

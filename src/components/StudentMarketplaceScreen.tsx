@@ -25,6 +25,10 @@ import {
   submitBookingRequest,
 } from '../services/bookingService';
 import {
+  checkFabHostelSampleExists,
+  seedFabHostelSampleData,
+} from '../services/seedService';
+import {
   BLUEPRINT_LIMITS,
   BookingRequest,
   HostelDirectoryEntry,
@@ -66,6 +70,9 @@ export function StudentMarketplaceScreen({ profile }: StudentMarketplaceScreenPr
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
+  const [sampleExists, setSampleExists] = useState(true);
+  const [seedingSample, setSeedingSample] = useState(false);
+
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -74,19 +81,38 @@ export function StudentMarketplaceScreen({ profile }: StudentMarketplaceScreenPr
     setError('');
     try {
       const parsedRent = Number(maxRent);
-      const results = await HostelMateAgentOperations.searchApprovedProperties({
-        queryText,
-        propertyType,
-        roomType: roomTypeFilter,
-        maxMonthlyRent: Number.isFinite(parsedRent) && parsedRent > 0 ? parsedRent : undefined,
-      });
+      const [results, exists] = await Promise.all([
+        HostelMateAgentOperations.searchApprovedProperties({
+          queryText,
+          propertyType,
+          roomType: roomTypeFilter,
+          maxMonthlyRent: Number.isFinite(parsedRent) && parsedRent > 0 ? parsedRent : undefined,
+        }),
+        checkFabHostelSampleExists(),
+      ]);
       setListings(results);
+      setSampleExists(exists);
     } catch (err) {
       setError(getReadableErrorMessage(err));
     } finally {
       setLoadingListings(false);
     }
   }, [queryText, propertyType, roomTypeFilter, maxRent]);
+
+  const handleAddTestHostel = async () => {
+    setError('');
+    setNotice('');
+    setSeedingSample(true);
+    try {
+      await seedFabHostelSampleData(profile.uid, profile.name);
+      setNotice('Test hostel "FAB Hostel (Bangalore)" added to the directory.');
+      await loadMarketplace();
+    } catch (err) {
+      setError(getReadableErrorMessage(err));
+    } finally {
+      setSeedingSample(false);
+    }
+  };
 
   const loadBookings = useCallback(async () => {
     setLoadingBookings(true);
@@ -565,15 +591,31 @@ export function StudentMarketplaceScreen({ profile }: StudentMarketplaceScreenPr
               ))}
             </div>
           ) : listings.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1838] p-10 text-center space-y-2">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1838] p-10 text-center space-y-4">
               <Building2 className="w-10 h-10 mx-auto text-slate-400" />
-              <p className="font-display font-bold text-[#0B1F4D] dark:text-white">
-                No matching approved hostels or PGs found
-              </p>
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                Try clearing filters, or check back after administrators approve new
-                property submissions.
-              </p>
+              <div className="space-y-1">
+                <p className="font-display font-bold text-slate-900 dark:text-white">
+                  No matching approved hostels or PGs found
+                </p>
+                <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                  Try clearing filters, or load the FAB Hostel test residence to explore listings and bookings.
+                </p>
+              </div>
+              {!sampleExists && (
+                <button
+                  type="button"
+                  onClick={handleAddTestHostel}
+                  disabled={seedingSample}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
+                >
+                  {seedingSample ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Building2 className="w-4 h-4" />
+                  )}
+                  <span>Add Test Hostel (FAB Hostel)</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

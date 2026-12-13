@@ -84,6 +84,10 @@ service cloud.firestore {
       );
     }
 
+    function isFirstSampleSeed(hostelId) {
+      return isSignedIn() && hostelId == 'sample-fab-hostel' && incoming().isSample == true;
+    }
+
     // --- Validation Blueprints ---
     function isValidStringList(listVal, maxItems, maxItemLen) {
       return listVal is list && listVal.size() <= maxItems && (
@@ -485,7 +489,16 @@ service cloud.firestore {
     match /hostelDirectory/{hostelId} {
       allow get: if isValidId(hostelId) && ((existing().status == 'approved' && existing().isActive == true) || isAdmin());
       allow list: if (existing().status == 'approved' && existing().isActive == true) || isAdmin();
-      allow create: if isValidId(hostelId) && isValidHostelDirectoryEntry(incoming()) && incoming().updatedAt == request.time && isAdmin();
+      allow create: if isValidId(hostelId) && isValidHostelDirectoryEntry(incoming()) && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          isFirstSampleSeed(hostelId) &&
+          !exists(/databases/$(database)/documents/hostelDirectory/sample-fab-hostel) &&
+          incoming().status == 'approved' &&
+          incoming().isActive == true &&
+          incoming().managerId == 'sample-warden-uid'
+        )
+      );
       allow update: if isValidId(hostelId) && isValidHostelDirectoryEntry(incoming()) && incoming().updatedAt == request.time && (
         isAdmin() ||
         (
@@ -516,6 +529,14 @@ service cloud.firestore {
           incoming().managerId == request.auth.uid &&
           incoming().status == 'pending' &&
           incoming().isActive == false &&
+          incoming().adminFeedback == ''
+        ) ||
+        (
+          isFirstSampleSeed(hostelId) &&
+          !exists(/databases/$(database)/documents/hostels/sample-fab-hostel) &&
+          incoming().status == 'approved' &&
+          incoming().isActive == true &&
+          incoming().managerId == 'sample-warden-uid' &&
           incoming().adminFeedback == ''
         )
       );
@@ -554,8 +575,15 @@ service cloud.firestore {
         allow create: if isValidId(hostelId) && isValidId(roomId) && isValidRoom(incoming()) &&
           incoming().propertyId == hostelId &&
           incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          (isAdmin() || (isPropertyOwner(hostelId) && incoming().managerId == request.auth.uid));
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (isPropertyOwner(hostelId) && incoming().managerId == request.auth.uid) ||
+            (
+              isFirstSampleSeed(hostelId) &&
+              !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/rooms/$(roomId)) &&
+              incoming().managerId == 'sample-warden-uid'
+            )
+          );
         allow update: if isValidId(hostelId) && isValidId(roomId) && isValidRoom(incoming()) &&
           incoming().propertyId == existing().propertyId &&
           incoming().managerId == existing().managerId &&
@@ -572,8 +600,11 @@ service cloud.firestore {
           incoming().hostelId == hostelId &&
           incoming().authorUid == request.auth.uid &&
           incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          (isAdmin() || isManagerOfHostel(hostelId));
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            isManagerOfHostel(hostelId) ||
+            (isFirstSampleSeed(hostelId) && !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/notices/$(noticeId)))
+          );
         allow update: if isValidId(hostelId) && isValidId(noticeId) && isValidHostelNotice(incoming()) &&
           incoming().hostelId == existing().hostelId &&
           incoming().authorUid == existing().authorUid &&
@@ -588,12 +619,12 @@ service cloud.firestore {
         allow get: if isValidId(hostelId) && isValidId(complaintId) && (
           isAdmin() ||
           isManagerOfHostel(hostelId) ||
-          (isApprovedStudentOfHostel(hostelId) && existing().authorUid == request.auth.uid)
+          (isApprovedStudentOfHostel(hostelId) && (existing().authorUid == request.auth.uid || (hostelId == 'sample-fab-hostel' && existing().isSample == true)))
         );
         allow list: if isValidId(hostelId) && (
           isAdmin() ||
           isManagerOfHostel(hostelId) ||
-          (isApprovedStudentOfHostel(hostelId) && existing().authorUid == request.auth.uid)
+          (isApprovedStudentOfHostel(hostelId) && (existing().authorUid == request.auth.uid || (hostelId == 'sample-fab-hostel' && existing().isSample == true)))
         );
         allow create: if isValidId(hostelId) && isValidId(complaintId) && isValidHostelComplaint(incoming()) &&
           incoming().hostelId == hostelId &&
@@ -606,6 +637,11 @@ service cloud.firestore {
               incoming().authorUid == request.auth.uid &&
               incoming().status == 'Submitted' &&
               incoming().isSample == false
+            ) ||
+            (
+              isFirstSampleSeed(hostelId) &&
+              !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/complaints/$(complaintId)) &&
+              incoming().authorUid == request.auth.uid
             )
           );
         allow update: if isValidId(hostelId) && isValidId(complaintId) && isValidHostelComplaint(incoming()) &&
@@ -651,7 +687,8 @@ service cloud.firestore {
           incoming().updatedAt == request.time && (
             isAdmin() ||
             isManagerOfHostel(hostelId) ||
-            (isApprovedStudentOfHostel(hostelId) && incoming().status == 'Open' && incoming().isSample == false)
+            (isApprovedStudentOfHostel(hostelId) && incoming().status == 'Open' && incoming().isSample == false) ||
+            (isFirstSampleSeed(hostelId) && !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/maintenance/$(requestId)))
           );
         allow update: if isValidId(hostelId) && isValidId(requestId) && isValidMaintenanceRequest(incoming()) &&
           incoming().hostelId == existing().hostelId &&
@@ -665,7 +702,15 @@ service cloud.firestore {
 
       match /messMenu/{menuId} {
         allow get, list: if isValidId(hostelId) && (isAdmin() || isApprovedMemberOfHostel(hostelId));
-        allow create, update: if isValidId(hostelId) && isValidId(menuId) && isValidMessMenu(incoming()) &&
+        allow create: if isValidId(hostelId) && isValidId(menuId) && isValidMessMenu(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            isManagerOfHostel(hostelId) ||
+            (isFirstSampleSeed(hostelId) && menuId == 'weekly' && !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/messMenu/weekly))
+          );
+        allow update: if isValidId(hostelId) && isValidId(menuId) && isValidMessMenu(incoming()) &&
           incoming().hostelId == hostelId &&
           incoming().updatedByUid == request.auth.uid &&
           incoming().updatedAt == request.time &&
@@ -682,7 +727,8 @@ service cloud.firestore {
           incoming().updatedAt == request.time && (
             isAdmin() ||
             isManagerOfHostel(hostelId) ||
-            (isApprovedStudentOfHostel(hostelId) && incoming().authorRole == 'student' && incoming().pinned == false && incoming().isSample == false)
+            (isApprovedStudentOfHostel(hostelId) && incoming().authorRole == 'student' && incoming().pinned == false && incoming().isSample == false) ||
+            (isFirstSampleSeed(hostelId) && !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/communityPosts/$(postId)))
           );
         allow update: if isValidId(hostelId) && isValidId(postId) && isValidCommunityPost(incoming()) &&
           incoming().hostelId == existing().hostelId &&
@@ -727,7 +773,8 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time && (
             isAdmin() ||
-            (isManagerOfHostel(hostelId) && incoming().isSafeguardingAuthorized == false)
+            (isManagerOfHostel(hostelId) && incoming().isSafeguardingAuthorized == false) ||
+            (isFirstSampleSeed(hostelId) && !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/staff/$(staffId)))
           );
         allow update: if isValidId(hostelId) && isValidId(staffId) && isValidHostelStaff(incoming()) &&
           incoming().hostelId == existing().hostelId &&
@@ -741,7 +788,13 @@ service cloud.firestore {
 
       match /sampleResidents/{residentId} {
         allow get, list: if isValidId(hostelId) && (isAdmin() || isManagerOfHostel(hostelId));
-        allow create, update: if isValidId(hostelId) && isValidId(residentId) && isValidSampleResident(incoming()) &&
+        allow create: if isValidId(hostelId) && isValidId(residentId) && isValidSampleResident(incoming()) &&
+          incoming().hostelId == hostelId &&
+          incoming().createdAt == request.time && (
+            isAdmin() ||
+            (isFirstSampleSeed(hostelId) && !exists(/databases/$(database)/documents/hostels/sample-fab-hostel/sampleResidents/$(residentId)))
+          );
+        allow update: if isValidId(hostelId) && isValidId(residentId) && isValidSampleResident(incoming()) &&
           incoming().hostelId == hostelId &&
           incoming().createdAt == request.time &&
           isAdmin();
@@ -921,6 +974,11 @@ service cloud.firestore {
             incoming().safeguardingNotes == '' &&
             incoming().isSample == false &&
             isApprovedMemberOfHostel(incoming().hostelId)
+          ) ||
+          (
+            isFirstSampleSeed(incoming().hostelId) &&
+            reportId == 'sample-safereport-bullying-1' &&
+            !exists(/databases/$(database)/documents/safeReports/sample-safereport-bullying-1)
           )
         );
       allow update: if isSignedIn() && isValidId(reportId) && isValidSafeReport(incoming()) &&
